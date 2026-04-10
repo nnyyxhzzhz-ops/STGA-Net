@@ -1,0 +1,35 @@
+MIT License
+
+Copyright (c) 2026 CA-Net-PVT Contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+---
+
+How to attribute this work:
+
+If you use CA-Net-PVT in your research or publication, please cite the
+original CA-Net paper and this project's accompanying paper (see README.md).
+
+Portions of this code build upon:
+- **CA-Net** (Gu et al., 2020): Comprehensive Attention Networks for Medical Image Segmentation
+- **PVTv2** (Wang et al.): Pyramid Vision Transformer v2
+- **PyQt5**: Interactive GUI framework
+
+For detailed citation information, see README.md

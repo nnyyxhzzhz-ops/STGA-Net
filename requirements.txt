@@ -1,0 +1,53 @@
+# =============================================================================
+# STGA-Net — Complete Dependency Specification
+# =============================================================================
+# Minimum versions reflect the PyTorch 2.x ecosystem.
+# Upper-bound guards (< X.0) prevent silent breakage from major API changes.
+#
+# Install (CPU-only, for local testing):
+#   pip install -r requirements.txt
+#
+# Install (CUDA 12.x, for cluster training):
+#   pip install -r requirements.txt
+#   pip install torch torchvision --index-url https://download.pytorch.org/whl/cu121
+# =============================================================================
+
+# ── Core deep learning framework ─────────────────────────────────────────────
+torch>=2.0.0,<3.0.0
+torchvision>=0.15.0,<1.0.0          # Required for some transform/augmentation ops
+
+# ── STGA-Net architecture dependencies ───────────────────────────────────────
+timm>=0.9.12,<2.0.0                 # PVTv2-B2 backbone (via timm.create_model)
+einops>=0.7.0,<1.0.0                # Spatial rearrangements in decoder ops
+
+# ── Numerical scientific stack ───────────────────────────────────────────────
+numpy>=1.23.0,<2.0.0               # Pinned below 2.x to avoid dtype semantics changes
+scipy>=1.10.0,<2.0.0               # Used in assd / HD95 metric computation
+
+# ── Medical imaging I/O ───────────────────────────────────────────────────────
+nibabel>=5.0.0,<6.0.0              # NIfTI loading in legacy pipeline (HC18 .npy workflow)
+
+# ── Image processing ─────────────────────────────────────────────────────────
+Pillow>=9.5.0,<11.0.0              # Image loading / augmentation transforms
+scikit-image>=0.21.0,<1.0.0        # HD95 / ASSD helper routines, morphology ops
+opencv-python>=4.8.0,<5.0.0        # Optional: elastic deformation augmentation
+
+# ── Data handling & utilities ─────────────────────────────────────────────────
+pandas>=2.0.0,<3.0.0               # CSV experiment logging
+tqdm>=4.65.0,<5.0.0                # Training progress bars
+PyYAML>=6.0,<7.0.0                 # YAML config loading (configs/*.yaml)
+packaging>=23.0                    # Version checks in existing train.py
+
+# ── Machine learning utilities ────────────────────────────────────────────────
+scikit-learn>=1.3.0,<2.0.0        # Metrics, cross-validation split utilities
+
+# ── Visualisation ────────────────────────────────────────────────────────────
+matplotlib>=3.7.0,<4.0.0          # Qualitative interpretability figures
+
+# ── Testing framework ─────────────────────────────────────────────────────────
+pytest>=7.4.0,<9.0.0              # Unit + integration tests
+pytest-cov>=4.1.0                  # Coverage reporting (optional but recommended)
+
+# ── Legacy CA-Net visualisation (optional, disable if not available) ──────────
+# visdom>=0.1.8                   # Commented out: not required for STGA-Net training
+#                                 # Re-enable only when running train_canet_legacy.py

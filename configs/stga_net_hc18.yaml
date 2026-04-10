@@ -1,0 +1,188 @@
+# =============================================================================
+# STGA-Net Training Configuration — HC18 Semi-Supervised Experiment
+# =============================================================================
+# Usage:
+#   python scripts/train_stga.py --config configs/stga_net_hc18.yaml
+#
+# All paths are relative to the project root directory.
+
+# -----------------------------------------------------------------------------
+# Experiment identity
+# -----------------------------------------------------------------------------
+experiment:
+  name: "stga_net_hc18_semi"
+  description: "STGA-Net semi-supervised training on HC18 (10% labeled)"
+  seed: 42 # global random seed for reproducibility
+  fold: "folder0" # cross-validation fold
+
+# -----------------------------------------------------------------------------
+# Model
+# -----------------------------------------------------------------------------
+model:
+  name: "STGANet"
+  img_channels: 1 # HC18 is grayscale
+  pvt_pretrained: true # load ImageNet-pretrained PVTv2-B2 from timm
+  freeze_pvt: true # unfreeze backbone — safe to fine-tune now that mathematical bugs are fixed
+  decoder_channels: [256, 128, 64, 32] # [D4, D3, D2, D1]
+  return_full_size: true # upsample aux outputs to input resolution
+
+# -----------------------------------------------------------------------------
+# Dataset
+# -----------------------------------------------------------------------------
+dataset:
+  name: "SuperUltrasound"
+  dataset_folder: "./data/Super_Ultrasound_Dataset"
+  # The 10% labeled / 90% unlabeled split is already on disk (Labeled_Data/
+  # vs Unlabeled_Data/). Within the labeled pool, we do an 80/20 train/val
+  # split stratified by dataset prefix.
+  val_ratio: 0.20 # fraction of labeled data for validation
+  # Input resolution — 256×256, divisible by 16 (PVTv2 requirement)
+  input_size: [256, 256] # [H, W]
+  # Inverse-frequency weighted sampler: equalises per-prefix contributions
+  # each epoch (CAMUS/CAROTID dominance observed without this).
+  weighted_sampling: true
+
+# -----------------------------------------------------------------------------
+# Training hyperparameters
+# -----------------------------------------------------------------------------
+training:
+  max_epoch: 30      # backbone stays frozen throughout — longer training compensates
+  batch_size: 8      # per GPU; effective batch = batch_size × num_gpus × accumulation_steps
+  accumulation_steps: 2  # effective batch size = 8 * 2 = 16
+  num_workers: 4
+  # Optimizer
+  optimizer:
+    type: "adamw"
+    lr: 5.0e-5
+    backbone_lr: 1.5e-5 # differential learning rate for PVTv2
+    weight_decay: 1.0e-4
+    betas: [0.9, 0.999]
+  # LR scheduler — CosineAnnealingWarmRestarts for both stages
+  # T_0=50 means the lr restarts every 50 epochs (fits 2 restarts per stage)
+  lr_scheduler:
+    type: "cosine"
+    eta_min: 1.0e-6
+  # Gradient clipping (prevents loss spikes from large unlabeled batches)
+  grad_clip: 1.0
+
+# -----------------------------------------------------------------------------
+# Two-stage training — DISABLED
+# Backbone (PVTv2-B2: 24.8M params) stays frozen the entire run.
+# Unfreezing it on a small dataset caused training collapse (val_dice 0.64→0.40)
+# because the scheduler's WarmRestart fires at E100 simultaneously, creating
+# an uncontrolled lr spike across 24.8M new parameters.
+# -----------------------------------------------------------------------------
+two_stage_training:
+  unfreeze_epoch: 99999   # effectively disabled (larger than max_epoch)
+
+# -----------------------------------------------------------------------------
+# Early stopping
+# -----------------------------------------------------------------------------
+early_stopping:
+  patience: 10 # number of eval_intervals without improvement to trigger early stop
+  min_delta: 1.0e-4     # minimum change in val_dice to count as improvement
+
+# -----------------------------------------------------------------------------
+# Semi-supervised loss weights
+# -----------------------------------------------------------------------------
+semi_supervised:
+  # Sigmoid ramp-up window (epochs) for all consistency/geometry loss weights
+  # Reduced to 15 because epochs are now 11x longer (747 steps instead of 67)
+  ramp_up_epochs: 20
+
+  # Unsupervised consistency loss (MSE between student and EMA teacher)
+  #   λ_u(t) = lambda_max * sigmoid_ramp(t / ramp_up_epochs)
+  # Restored to 5.0. Previously set to 0.02, which caused MSE loss (avg ~0.01)
+  # to contribute 0.0002 to total loss, rendering the teacher network useless.
+  lambda_max: 0.3
+
+  # Deep supervision weight (auxiliary seg heads on labeled data)
+  #   L_deep = gamma * mean(L_sup(aux_k, y))
+  gamma_deep: 0.4
+
+# -----------------------------------------------------------------------------
+# CSAB geometry loss hyperparameters
+# -----------------------------------------------------------------------------
+csab:
+  # Curvature term coefficient α  (ramped from 0 → alpha_curv over ramp_up_epochs)
+  # Scaled up to 2.0 to ensure geometric loss magnitude (~0.04) matches supervised loss.
+  alpha_curv: 0.15
+  # Structure-tensor alignment term β
+  beta_struct: 0.5
+  # Curvature clip threshold τ (prevents gradient explosion at sharp corners)
+  tau_curv: 10.0
+
+# -----------------------------------------------------------------------------
+# STP (Structure Tensor Precomputation) kernel parameters
+# -----------------------------------------------------------------------------
+stp:
+  sigma_pred: 1.0 # Gaussian σ for prediction pre-smoothing
+  sigma_img: 1.5 # Gaussian σ for image pre-smoothing
+  eps: 1.0e-6 # numerical guard in all denominators
+
+# -----------------------------------------------------------------------------
+# Mean Teacher EMA
+# -----------------------------------------------------------------------------
+mean_teacher:
+  ema_decay_init: 0.99 # Keep teacher update extremely slow from the start to avoid confirmation bias
+  ema_decay_max: 0.999 # final EMA decay (slow update after ramp-up)
+
+# -----------------------------------------------------------------------------
+# Supervised loss (for labeled data)
+# -----------------------------------------------------------------------------
+loss:
+  w_dice: 1.0 # Dice loss weight
+  w_bce: 1.0 # BCE loss weight
+
+# -----------------------------------------------------------------------------
+# Validation & checkpointing
+# -----------------------------------------------------------------------------
+validation:
+  eval_interval: 1 # validate every N epochs
+  metric: "dice" # primary metric for best-model selection
+
+checkpointing:
+  checkpoint_dir: "./saved_models/stga_net_hc18_v3"
+  save_best: true # save best val-dice checkpoint
+  save_last: true # always save the last epoch checkpoint
+  save_interval: 50 # also save every N epochs
+
+# -----------------------------------------------------------------------------
+# Logging
+# -----------------------------------------------------------------------------
+logging:
+  log_dir: "./logs/stga_net_hc18_v3"
+  log_interval: 10 # log metrics every N training iterations
+  use_tensorboard: false # set true if tensorboard is installed
+
+# -----------------------------------------------------------------------------
+# Device (device-agnostic — trainer uses torch.device, not bare .cuda())
+# -----------------------------------------------------------------------------
+device: "cuda" # "cuda" or "cpu"
+num_gpus: 1
+
+# -----------------------------------------------------------------------------
+# Data augmentation
+# -----------------------------------------------------------------------------
+augmentation:
+  # ---- Spatial transforms (applied to BOTH labeled and unlabeled branches)
+  p_flip: 0.5          # probability of horizontal/vertical flip
+  degrees: 15.0        # max rotation angle (degrees) — labeled branch
+  shear: 10.0          # max shear angle (degrees)
+  elastic_alpha: 50.0  # ElasticTransform displacement scale — labeled branch
+  elastic_sigma: 5.0   # ElasticTransform smoothing kernel — labeled branch
+
+  # ---- Unlabeled-branch spatial overrides (WEAKER deformation)
+  # CSAB computes L_CSAB(σ(P_student), img_u).  If img_u is heavily distorted
+  # by ElasticTransform, its structure tensor reflects "distorted anatomy"
+  # rather than true boundaries → wrong penalty direction for CSAB.
+  # Keeping flips & shear (identity-safe) but halving Elastic alpha and
+  # reducing rotation preserves topological structure for CSAB.
+  elastic_alpha_unlabeled: 20.0   # 40% of labeled value (50 → 20)
+  elastic_sigma_unlabeled: 5.0    # same smoothing
+  degrees_unlabeled: 10.0         # smaller rotation for unlabeled
+
+  # ---- Intensity augmentation (GammaJitter — image channel only)
+  gamma_lo: 0.7        # lower bound of γ ~ Uniform[gamma_lo, gamma_hi]
+  gamma_hi: 1.3        # upper bound
+  p_gamma: 0.5         # apply probability
